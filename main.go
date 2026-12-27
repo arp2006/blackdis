@@ -37,8 +37,7 @@ func handleConnection(conn net.Conn) {
 		}
 		log.Printf("Received: %q", args)
 
-		_, err = conn.Write([]byte("+PONG\r\n"))
-		if err != nil {
+		if err := handleCommand(conn, args); err != nil {
 			log.Print(err)
 			return
 		}
@@ -78,4 +77,35 @@ func read(r *bufio.Reader) ([]string, error) {
 		log.Printf("Read argument: %q", args[len(args)-1])
 	}
 	return args, nil
+}
+
+func handleCommand(conn net.Conn, args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("no command provided")
+	}
+	cmd := strings.ToUpper(args[0])
+	switch cmd {
+	case "PING":
+		if len(args) == 1 {
+			_, err := conn.Write([]byte("+PONG\r\n"))
+			return err
+		}
+		if len(args) == 2 {
+			_, err := fmt.Fprintf(conn, "$%d\r\n%s\r\n", len(args[1]), args[1])
+			return err
+		}
+		_, err := conn.Write([]byte("-ERR wrong number of arguments for 'ping'\r\n"))
+		return err
+
+	case "ECHO":
+		if len(args) != 2 {
+			_, err := conn.Write([]byte("-ERR wrong number of arguments for 'echo'\r\n"))
+			return err
+		}
+		_, err := fmt.Fprintf(conn, "$%d\r\n%s\r\n", len(args[1]), args[1])
+		return err
+	default:
+		_, err := conn.Write([]byte("-ERR unknown command\r\n"))
+		return err
+	}
 }
