@@ -35,6 +35,16 @@ func (s *Server) handleCommand(w io.Writer, args []string) error {
 		value := args[2]
 		s.store.Set(key, value)
 		return writeSimpleString(w, "OK")
+	case "GET":
+		if len(args) != 2 {
+			return writeError(w, "wrong number of arguments for 'get'")
+		}
+		key := args[1]
+		value, ok := s.store.Get(key)
+		if !ok {
+			return writeNullBulkString(w)
+		}
+		return writeBulkString(w, value)
 	default:
 		return writeError(w, "unknown command")
 	}

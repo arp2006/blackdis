@@ -16,3 +16,10 @@ func (s *KVStore) Set(key, value string) {
 	defer s.mu.Unlock()
 	s.data[key] = value
 }
+
+func (s *KVStore) Get(key string) (string, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	value, ok := s.data[key]
+	return value, ok
+}
