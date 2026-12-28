@@ -51,7 +51,7 @@ func (s *Server) handleCommand(w io.Writer, args []string) error {
 		}
 		deleted := 0
 		for _, key := range args[1:] {
-			if s.store.Delete(key) {
+			if s.store.Del(key) {
 				deleted++
 			}
 		}
