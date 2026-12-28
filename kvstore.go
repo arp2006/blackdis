@@ -23,3 +23,13 @@ func (s *KVStore) Get(key string) (string, bool) {
 	value, ok := s.data[key]
 	return value, ok
 }
+
+func (s *KVStore) Delete(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.data[key]; ok {
+		delete(s.data, key)
+		return true
+	}
+	return false
+}

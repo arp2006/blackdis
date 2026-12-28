@@ -45,6 +45,17 @@ func (s *Server) handleCommand(w io.Writer, args []string) error {
 			return writeNullBulkString(w)
 		}
 		return writeBulkString(w, value)
+	case "DEL":
+		if len(args) < 2 {
+			return writeError(w, "wrong number of arguments for 'del'")
+		}
+		deleted := 0
+		for _, key := range args[1:] {
+			if s.store.Delete(key) {
+				deleted++
+			}
+		}
+		return writeInteger(w, int64(deleted))
 	default:
 		return writeError(w, "unknown command")
 	}
