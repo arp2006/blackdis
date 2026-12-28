@@ -4,14 +4,16 @@ A Redis-like server written from scratch in Go using only the standard library. 
 
 ## Current status
 
-Blackdis accepts many clients at once on port `6379`, parses RESP arrays of bulk strings, and handles `PING` (with an optional message) and `ECHO` commands. It does not store data yet.
+Blackdis accepts many clients at once on port `6379`, parses RESP arrays of bulk strings, and handles `PING` (with an optional message), `ECHO`, `SET`, `GET`, and `DEL` commands using an in-memory, thread-safe key-value store.
 
 ## Project structure
 
 - `main.go` — TCP listener on `:6379` and accept loop
-- `server.go` — Per-connection read/dispatch loop
+- `server.go` — `Server` struct and per-connection read/dispatch loop
 - `resp.go` — RESP parser and response writers
-- `commands.go` — Command routing (`PING`, `ECHO`)
+- `commands.go` — Command routing (`PING`, `ECHO`, `SET`, `GET`, `DEL`)
+- `kvstore.go` — Thread-safe in-memory key-value store (`KVStore`)
+- `kvstore_test.go` — Concurrency tests for `KVStore`
 
 ## Roadmap
 
@@ -19,7 +21,7 @@ Blackdis accepts many clients at once on port `6379`, parses RESP arrays of bulk
 - [x] Concurrent clients, with one goroutine each
 - [x] Multiple requests over the same connection
 - [x] RESP parser and `ECHO`
-- [ ] `SET`, `GET` and `DEL`
+- [x] `SET`, `GET` and `DEL`
 - [ ] Key expiry
 - [ ] Append-only file persistence
 
@@ -62,8 +64,11 @@ go run .
 In another terminal:
 
 ```bash
-valkey-cli ping         # or: redis-cli ping
-valkey-cli echo hello   # or: redis-cli echo hello
+valkey-cli ping              # or: redis-cli ping
+valkey-cli echo hello        # or: redis-cli echo hello
+valkey-cli set mykey myval   # or: redis-cli set mykey myval
+valkey-cli get mykey         # or: redis-cli get mykey
+valkey-cli del mykey         # or: redis-cli del mykey
 ```
 
 Expected output:
@@ -71,6 +76,15 @@ Expected output:
 ```text
 PONG
 "hello"
+OK
+"myval"
+(integer) 1
 ```
 
 An `EOF` line in the server log after a client disconnects is normal.
+
+## Testing
+
+```bash
+go test ./...
+```
