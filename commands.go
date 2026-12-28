@@ -7,7 +7,7 @@ import (
 )
 
 // handleCommand executes the parsed RESP command and writes the response to w.
-func handleCommand(w io.Writer, args []string) error {
+func (s *Server) handleCommand(w io.Writer, args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("no command provided")
 	}
@@ -27,6 +27,14 @@ func handleCommand(w io.Writer, args []string) error {
 			return writeError(w, "wrong number of arguments for 'echo'")
 		}
 		return writeBulkString(w, args[1])
+	case "SET":
+		if len(args) != 3 {
+			return writeError(w, "wrong number of arguments for 'set'")
+		}
+		key := args[1]
+		value := args[2]
+		s.store.Set(key, value)
+		return writeSimpleString(w, "OK")
 	default:
 		return writeError(w, "unknown command")
 	}

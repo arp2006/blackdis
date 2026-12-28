@@ -12,12 +12,14 @@ func main() {
 	}
 	defer ln.Close()
 
+	server := NewServer(NewKVStore())
+
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
 			log.Print(err)
 			continue
 		}
-		go handleConnection(conn)
+		go server.handleConnection(conn)
 	}
 }

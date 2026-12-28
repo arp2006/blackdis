@@ -6,8 +6,16 @@ import (
 	"net"
 )
 
+type Server struct {
+	store *KVStore
+}
+
+func NewServer(store *KVStore) *Server {
+	return &Server{store: store}
+}
+
 // handleConnection reads RESP commands from conn and dispatches them until an error or EOF occurs.
-func handleConnection(conn net.Conn) {
+func (s *Server) handleConnection(conn net.Conn) {
 	defer conn.Close()
 	r := bufio.NewReader(conn)
 	for {
@@ -18,7 +26,7 @@ func handleConnection(conn net.Conn) {
 		}
 		log.Printf("Received: %q", args)
 
-		if err := handleCommand(conn, args); err != nil {
+		if err := s.handleCommand(conn, args); err != nil {
 			log.Print(err)
 			return
 		}
