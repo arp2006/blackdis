@@ -13,7 +13,7 @@ func TestKVStoreConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			kv.Set("k", "v", 0)
+			kv.Set("k", "v", time.Time{})
 			kv.Get("k")
 			kv.Del("k")
 		}()
@@ -23,8 +23,8 @@ func TestKVStoreConcurrent(t *testing.T) {
 
 func TestKVStoreTTL(t *testing.T) {
 	kv := NewKVStore()
-	kv.Set("persist", "v1", 0)
-	kv.Set("ephemeral", "v2", 15*time.Millisecond)
+	kv.Set("persist", "v1", time.Time{})
+	kv.Set("ephemeral", "v2", time.Now().Add(15*time.Millisecond))
 
 	if v, ok := kv.Get("ephemeral"); !ok || v != "v2" {
 		t.Fatalf("expected (v2, true), got (%q, %v)", v, ok)
@@ -42,7 +42,7 @@ func TestKVStoreTTL(t *testing.T) {
 
 func TestKVStoreDelExpired(t *testing.T) {
 	kv := NewKVStore()
-	kv.Set("k", "v", 15*time.Millisecond)
+	kv.Set("k", "v", time.Now().Add(15*time.Millisecond))
 	time.Sleep(25 * time.Millisecond)
 
 	if kv.Del("k") {
@@ -52,8 +52,8 @@ func TestKVStoreDelExpired(t *testing.T) {
 
 func TestKVStoreDeleteExpiredKeys(t *testing.T) {
 	kv := NewKVStore()
-	kv.Set("persist", "v1", 0)
-	kv.Set("expired", "v2", 15*time.Millisecond)
+	kv.Set("persist", "v1", time.Time{})
+	kv.Set("expired", "v2", time.Now().Add(15*time.Millisecond))
 	time.Sleep(25 * time.Millisecond)
 
 	kv.deleteExpiredKeys()

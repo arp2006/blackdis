@@ -33,7 +33,7 @@ func (s *Server) handleCommand(w io.Writer, args []string) error {
 		if len(args) != 3 && len(args) != 5 {
 			return writeError(w, "wrong number of arguments for 'set'")
 		}
-		var ttl time.Duration
+		var expiry time.Time
 		if len(args) == 5 {
 			if !strings.EqualFold(args[3], "EX") {
 				return writeError(w, "syntax error")
@@ -42,9 +42,10 @@ func (s *Server) handleCommand(w io.Writer, args []string) error {
 			if err != nil || secs <= 0 || secs > 1_000_000_000 {
 				return writeError(w, "invalid expire time in 'set' command")
 			}
-			ttl = time.Duration(secs) * time.Second
+			ttl := time.Duration(secs) * time.Second
+			expiry = time.Now().Add(ttl)
 		}
-		s.store.Set(args[1], args[2], ttl)
+		s.store.Set(args[1], args[2], expiry)
 		return writeSimpleString(w, "OK")
 	case "GET":
 		if len(args) != 2 {

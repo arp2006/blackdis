@@ -34,14 +34,10 @@ func (s *KVStore) deleteExpiredKeys() {
 	}
 }
 
-func (s *KVStore) Set(key, value string, ttl time.Duration) {
+func (s *KVStore) Set(key, value string, exp time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	e := entry{value: value}
-	if ttl > 0 {
-		e.expiry = time.Now().Add(ttl)
-	}
-	s.data[key] = e
+	s.data[key] = entry{value: value, expiry: exp}
 }
 
 func (s *KVStore) Get(key string) (string, bool) {

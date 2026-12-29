@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"testing"
+	"time"
 )
 
 func TestHandleCommandSetEX(t *testing.T) {
@@ -86,7 +87,7 @@ func TestHandleCommandSetEX(t *testing.T) {
 
 func TestHandleCommandSetInvalidEXPreservesExistingKey(t *testing.T) {
 	srv := NewServer(NewKVStore())
-	srv.store.Set("k", "original", 0)
+	srv.store.Set("k", "original", time.Time{})
 
 	var buf bytes.Buffer
 	if err := srv.handleCommand(&buf, []string{"SET", "k", "new", "EX", "-1"}); err != nil {
