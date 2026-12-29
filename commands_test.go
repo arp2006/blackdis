@@ -109,3 +109,111 @@ func TestHandleCommandSetInvalidEXPreservesExistingKey(t *testing.T) {
 		t.Fatalf("expected existing key to remain %q, got (%q, %v)", "original", val, ok)
 	}
 }
+
+func TestHandleCommandCore(t *testing.T) {
+	tests := []struct {
+		name     string
+		setup    func(*Server)
+		args     []string
+		wantResp string
+		wantErr  bool
+	}{
+		{
+			name:    "empty args",
+			args:    nil,
+			wantErr: true,
+		},
+		{
+			name:     "ping no args",
+			args:     []string{"PING"},
+			wantResp: "+PONG\r\n",
+		},
+		{
+			name:     "ping with message",
+			args:     []string{"ping", "hello"},
+			wantResp: "$5\r\nhello\r\n",
+		},
+		{
+			name:     "ping wrong arg count",
+			args:     []string{"PING", "a", "b"},
+			wantResp: "-ERR wrong number of arguments for 'ping'\r\n",
+		},
+		{
+			name:     "echo valid",
+			args:     []string{"ECHO", "world"},
+			wantResp: "$5\r\nworld\r\n",
+		},
+		{
+			name:     "echo wrong arg count",
+			args:     []string{"ECHO"},
+			wantResp: "-ERR wrong number of arguments for 'echo'\r\n",
+		},
+		{
+			name:     "get missing",
+			args:     []string{"GET", "missing"},
+			wantResp: "$-1\r\n",
+		},
+		{
+			name: "get hit",
+			setup: func(s *Server) {
+				s.store.Set("k", "v", time.Time{})
+			},
+			args:     []string{"GET", "k"},
+			wantResp: "$1\r\nv\r\n",
+		},
+		{
+			name: "get expired",
+			setup: func(s *Server) {
+				s.store.Set("k", "v", time.Now().Add(-time.Second))
+			},
+			args:     []string{"GET", "k"},
+			wantResp: "$-1\r\n",
+		},
+		{
+			name:     "get wrong arg count",
+			args:     []string{"GET"},
+			wantResp: "-ERR wrong number of arguments for 'get'\r\n",
+		},
+		{
+			name: "del multiple",
+			setup: func(s *Server) {
+				s.store.Set("a", "1", time.Time{})
+				s.store.Set("b", "2", time.Time{})
+				s.store.Set("exp", "3", time.Now().Add(-time.Second))
+			},
+			args:     []string{"DEL", "a", "b", "missing", "exp"},
+			wantResp: ":2\r\n",
+		},
+		{
+			name:     "del wrong arg count",
+			args:     []string{"DEL"},
+			wantResp: "-ERR wrong number of arguments for 'del'\r\n",
+		},
+		{
+			name:     "unknown command",
+			args:     []string{"NOPE"},
+			wantResp: "-ERR unknown command\r\n",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			aof, err := OpenAOF(filepath.Join(t.TempDir(), "test.aof"))
+			if err != nil {
+				t.Fatalf("OpenAOF: %v", err)
+			}
+			srv := NewServer(NewKVStore(), aof)
+			if tc.setup != nil {
+				tc.setup(srv)
+			}
+			var buf bytes.Buffer
+			err = srv.handleCommand(&buf, tc.args)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("handleCommand error = %v, wantErr = %v", err, tc.wantErr)
+			}
+			if got := buf.String(); got != tc.wantResp {
+				t.Fatalf("got %q, want %q", got, tc.wantResp)
+			}
+		})
+	}
+}
