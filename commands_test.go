@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -67,7 +68,11 @@ func TestHandleCommandSetEX(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := NewServer(NewKVStore())
+			aof, err := OpenAOF(filepath.Join(t.TempDir(), "test.aof"))
+			if err != nil {
+				t.Fatalf("OpenAOF: %v", err)
+			}
+			srv := NewServer(NewKVStore(), aof)
 			var buf bytes.Buffer
 			if err := srv.handleCommand(&buf, tc.args); err != nil {
 				t.Fatalf("handleCommand returned error: %v", err)
@@ -86,7 +91,11 @@ func TestHandleCommandSetEX(t *testing.T) {
 }
 
 func TestHandleCommandSetInvalidEXPreservesExistingKey(t *testing.T) {
-	srv := NewServer(NewKVStore())
+	aof, err := OpenAOF(filepath.Join(t.TempDir(), "test.aof"))
+	if err != nil {
+		t.Fatalf("OpenAOF: %v", err)
+	}
+	srv := NewServer(NewKVStore(), aof)
 	srv.store.Set("k", "original", time.Time{})
 
 	var buf bytes.Buffer

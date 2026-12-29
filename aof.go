@@ -1,0 +1,75 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type AOF struct {
+	file *os.File
+}
+
+func OpenAOF(path string) (*AOF, error) {
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0644)
+	if err != nil {
+		return nil, err
+	}
+	return &AOF{file: file}, nil
+}
+
+func (a *AOF) Append(args ...string) error {
+	var b strings.Builder
+	fmt.Fprintf(&b, "*%d\r\n", len(args))
+	for _, arg := range args {
+		fmt.Fprintf(&b, "$%d\r\n%s\r\n", len(arg), arg)
+	}
+	_, err := a.file.WriteString(b.String())
+	return err
+}
+
+func (a *AOF) Load(store *KVStore) error {
+	if _, err := a.file.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+
+	r := bufio.NewReader(a.file)
+	for {
+		args, err := readCommand(r)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+
+		switch strings.ToUpper(args[0]) {
+		case "SET":
+			if len(args) < 3 {
+				return fmt.Errorf("aof: invalid SET command")
+			}
+			var expiry time.Time // zero = no expiry
+			if len(args) == 5 && strings.EqualFold(args[3], "PXAT") {
+				ms, err := strconv.ParseInt(args[4], 10, 64)
+				if err != nil {
+					return err
+				}
+				expiry = time.UnixMilli(ms)
+				if time.Now().After(expiry) {
+					store.Del(args[1]) // expired: drop any older value too
+					continue
+				}
+			}
+			store.Set(args[1], args[2], expiry)
+		case "DEL":
+			for _, key := range args[1:] {
+				store.Del(key)
+			}
+		}
+	}
+	return nil
+}

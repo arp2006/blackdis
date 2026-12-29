@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -45,7 +46,18 @@ func (s *Server) handleCommand(w io.Writer, args []string) error {
 			ttl := time.Duration(secs) * time.Second
 			expiry = time.Now().Add(ttl)
 		}
+		record := []string{"SET", args[1], args[2]}
+		if !expiry.IsZero() {
+			record = append(record, "PXAT", strconv.FormatInt(expiry.UnixMilli(), 10))
+		}
+		s.writeMu.Lock()
 		s.store.Set(args[1], args[2], expiry)
+		err := s.aof.Append(record...)
+		s.writeMu.Unlock()
+		if err != nil {
+			log.Print(err)
+			return writeError(w, "failed to append to AOF")
+		}
 		return writeSimpleString(w, "OK")
 	case "GET":
 		if len(args) != 2 {
@@ -61,11 +73,21 @@ func (s *Server) handleCommand(w io.Writer, args []string) error {
 		if len(args) < 2 {
 			return writeError(w, "wrong number of arguments for 'del'")
 		}
+		s.writeMu.Lock()
 		deleted := 0
 		for _, key := range args[1:] {
 			if s.store.Del(key) {
 				deleted++
 			}
+		}
+		var err error
+		if deleted > 0 {
+			err = s.aof.Append(append([]string{"DEL"}, args[1:]...)...)
+		}
+		s.writeMu.Unlock()
+		if err != nil {
+			log.Print(err)
+			return writeError(w, "failed to append to AOF")
 		}
 		return writeInteger(w, int64(deleted))
 	default:
