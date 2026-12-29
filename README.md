@@ -4,26 +4,27 @@ A Redis-like server written from scratch in Go using only the standard library. 
 
 ## Current status
 
-Blackdis accepts many clients at once on port `6379`, parses RESP arrays of bulk strings, and handles `PING` (with an optional message), `ECHO`, `SET`, `GET`, and `DEL` commands using an in-memory, thread-safe key-value store.
+Blackdis accepts many clients at once on `127.0.0.1:6379`, parses RESP arrays of bulk strings, and handles `PING` (with an optional message), `ECHO`, `SET` (with optional `EX` expiry), `GET`, and `DEL` commands using an in-memory, thread-safe key-value store with lazy/background expiration and append-only file (`blackdis.aof`) persistence.
 
 ## Project structure
 
-- `main.go` — TCP listener on `:6379` and accept loop
+- `main.go` — TCP listener on `127.0.0.1:6379`, AOF load, expiry cleaner, and accept loop
 - `server.go` — `Server` struct and per-connection read/dispatch loop
 - `resp.go` — RESP parser and response writers
 - `commands.go` — Command routing (`PING`, `ECHO`, `SET`, `GET`, `DEL`)
-- `kvstore.go` — Thread-safe in-memory key-value store (`KVStore`)
-- `kvstore_test.go` — Concurrency tests for `KVStore`
+- `kvstore.go` — Thread-safe in-memory key-value store (`KVStore`) with TTL expiry
+- `aof.go` — Append-only file (`AOF`) persistence and replay
+- `kvstore_test.go`, `commands_test.go`, `aof_test.go` — Unit and concurrency tests
 
 ## Roadmap
 
-- [x] TCP server that replies `PONG`
-- [x] Concurrent clients, with one goroutine each
-- [x] Multiple requests over the same connection
-- [x] RESP parser and `ECHO`
-- [x] `SET`, `GET` and `DEL`
-- [ ] Key expiry
-- [ ] Append-only file persistence
+- [x] TCP server that replies `PONG` (2026-12-25)
+- [x] Concurrent clients, with one goroutine each (2026-12-25)
+- [x] Multiple requests over the same connection (2026-12-25)
+- [x] RESP parser and `ECHO` (2026-12-27)
+- [x] `SET`, `GET` and `DEL` (2026-12-28)
+- [x] Key expiry (2026-12-29)
+- [x] Append-only file persistence (2026-12-29)
 
 ## Setup
 
@@ -66,9 +67,10 @@ In another terminal:
 ```bash
 valkey-cli ping              # or: redis-cli ping
 valkey-cli echo hello        # or: redis-cli echo hello
-valkey-cli set mykey myval   # or: redis-cli set mykey myval
-valkey-cli get mykey         # or: redis-cli get mykey
-valkey-cli del mykey         # or: redis-cli del mykey
+valkey-cli set mykey myval       # or: redis-cli set mykey myval
+valkey-cli set temp 123 ex 10    # or: redis-cli set temp 123 ex 10
+valkey-cli get mykey             # or: redis-cli get mykey
+valkey-cli del mykey             # or: redis-cli del mykey
 ```
 
 Expected output:
@@ -76,6 +78,7 @@ Expected output:
 ```text
 PONG
 "hello"
+OK
 OK
 "myval"
 (integer) 1
