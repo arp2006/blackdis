@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // handleCommand executes the parsed RESP command and writes the response to w.
@@ -28,12 +30,21 @@ func (s *Server) handleCommand(w io.Writer, args []string) error {
 		}
 		return writeBulkString(w, args[1])
 	case "SET":
-		if len(args) != 3 {
+		if len(args) != 3 && len(args) != 5 {
 			return writeError(w, "wrong number of arguments for 'set'")
 		}
-		key := args[1]
-		value := args[2]
-		s.store.Set(key, value)
+		var ttl time.Duration
+		if len(args) == 5 {
+			if !strings.EqualFold(args[3], "EX") {
+				return writeError(w, "syntax error")
+			}
+			secs, err := strconv.Atoi(args[4])
+			if err != nil || secs <= 0 || secs > 1_000_000_000 {
+				return writeError(w, "invalid expire time in 'set' command")
+			}
+			ttl = time.Duration(secs) * time.Second
+		}
+		s.store.Set(args[1], args[2], ttl)
 		return writeSimpleString(w, "OK")
 	case "GET":
 		if len(args) != 2 {
