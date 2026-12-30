@@ -16,6 +16,9 @@ func main() {
 	if err := aof.Load(kv); err != nil {
 		log.Fatal(err)
 	}
+	if err := aof.Rewrite(kv); err != nil {
+		log.Fatal(err)
+	}
 	kv.StartCleaner(time.Second)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:6379")

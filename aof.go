@@ -73,3 +73,44 @@ func (a *AOF) Load(store *KVStore) error {
 	}
 	return nil
 }
+
+func (a *AOF) Rewrite(store *KVStore) error {
+	path := a.file.Name()
+	tmp := path + ".tmp"
+
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY|os.O_APPEND, 0644)
+	if err != nil {
+		return err
+	}
+	next := &AOF{file: f}
+
+	store.mu.RLock()
+	defer store.mu.RUnlock()
+
+	for key, e := range store.data {
+		if e.isExpired() {
+			continue
+		}
+		record := []string{"SET", key, e.value}
+		if !e.expiry.IsZero() {
+			record = append(record, "PXAT", strconv.FormatInt(e.expiry.UnixMilli(), 10))
+		}
+		if err := next.Append(record...); err != nil {
+			f.Close()
+			return err
+		}
+	}
+
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		f.Close()
+		return err
+	}
+
+	a.file.Close()
+	a.file = f
+	return nil
+}
