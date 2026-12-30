@@ -14,7 +14,7 @@ Blackdis accepts many clients at once on `127.0.0.1:6379`, parses RESP arrays of
 - `commands.go` — Command routing (`PING`, `ECHO`, `SET`, `GET`, `DEL`)
 - `kvstore.go` — Thread-safe in-memory key-value store (`KVStore`) with TTL expiry
 - `aof.go` — Append-only file (`AOF`) persistence and replay
-- `kvstore_test.go`, `commands_test.go`, `aof_test.go` — Unit and concurrency tests
+- `kvstore_test.go`, `commands_test.go`, `resp_test.go`, `aof_test.go` — Unit and concurrency tests
 
 ## Roadmap
 
@@ -25,6 +25,15 @@ Blackdis accepts many clients at once on `127.0.0.1:6379`, parses RESP arrays of
 - [x] `SET`, `GET` and `DEL` (2026-12-28)
 - [x] Key expiry (2026-12-29)
 - [x] Append-only file persistence (2026-12-29)
+
+## Future improvements
+
+| Area | Current state |
+| --- | --- |
+| Resource limits | Word count and bulk length are capped; line length, memory, connection count, and idle timeouts aren't. |
+| Durability | No `fsync` policy, AOF rewriting/compaction, or handling for a half-written trailing entry. |
+| Security | Listens on `127.0.0.1` only; no authentication (`AUTH`) or TLS. |
+| Operations | No graceful shutdown, metrics, or replication. |
 
 ## Setup
 
