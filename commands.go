@@ -90,6 +90,30 @@ func (s *Server) handleCommand(w io.Writer, args []string) error {
 			return writeError(w, "failed to append to AOF")
 		}
 		return writeInteger(w, int64(deleted))
+	case "REWRITEAOF":
+		if len(args) != 1 {
+			return writeError(w, "wrong number of arguments for 'rewriteaof'")
+		}
+		s.writeMu.Lock()
+		err := s.aof.Rewrite(s.store)
+		s.writeMu.Unlock()
+		if err != nil {
+			log.Print(err)
+			return writeError(w, "failed to rewrite AOF")
+		}
+		return writeSimpleString(w, "OK")
+	case "CLEARAOF":
+		if len(args) != 1 {
+			return writeError(w, "wrong number of arguments for 'clearaof'")
+		}
+		s.writeMu.Lock()
+		err := s.aof.Clear()
+		s.writeMu.Unlock()
+		if err != nil {
+			log.Print(err)
+			return writeError(w, "failed to clear AOF")
+		}
+		return writeSimpleString(w, "OK")
 	default:
 		return writeError(w, "unknown command")
 	}

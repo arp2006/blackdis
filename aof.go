@@ -110,7 +110,22 @@ func (a *AOF) Rewrite(store *KVStore) error {
 		return err
 	}
 
+	f.Close()
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_RDWR, 0644)
+	if err != nil {
+		return err
+	}
 	a.file.Close()
-	a.file = f
+	a.file = file
+	return nil
+}
+
+func (a *AOF) Clear() error {
+	if err := a.file.Truncate(0); err != nil {
+		return err
+	}
+	if err := a.file.Sync(); err != nil {
+		return err
+	}
 	return nil
 }
