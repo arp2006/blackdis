@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"log"
 	"net"
 	"sync"
@@ -40,5 +41,52 @@ func (s *Server) handleConnection(ctx context.Context, conn net.Conn) {
 			log.Print(err)
 			return
 		}
+	}
+}
+
+// Serve accepts connections from ln until ctx is cancelled, waits for active
+// connections to finish (up to 3s), and syncs/closes the AOF file.
+func (s *Server) Serve(ctx context.Context, ln net.Listener) {
+	stop := context.AfterFunc(ctx, func() {
+		ln.Close()
+	})
+	defer stop()
+
+	var wg sync.WaitGroup
+	for {
+		conn, err := ln.Accept()
+		if errors.Is(err, net.ErrClosed) {
+			break
+		}
+		if err != nil {
+			log.Print(err)
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.handleConnection(ctx, conn)
+		}()
+	}
+
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		log.Print("Timeout waiting for connections to finish")
+	}
+
+	if s.aof != nil {
+		s.writeMu.Lock()
+		if err := s.aof.file.Sync(); err != nil {
+			log.Print(err)
+		}
+		s.aof.file.Close()
+		s.writeMu.Unlock()
 	}
 }
