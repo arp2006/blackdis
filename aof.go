@@ -48,6 +48,9 @@ func (a *AOF) Load(store *KVStore) error {
 			log.Print("aof: ignoring incomplete last command")
 			break
 		}
+		if err != nil {
+			return err
+		}
 
 		switch strings.ToUpper(args[0]) {
 		case "SET":
