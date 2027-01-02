@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"log"
 	"strconv"
 	"strings"
 )
@@ -41,7 +40,6 @@ func readCommand(r *bufio.Reader) ([]string, error) {
 			return nil, err
 		}
 		args = append(args, string(data[:length]))
-		log.Printf("Read argument: %q", args[len(args)-1])
 	}
 	return args, nil
 }

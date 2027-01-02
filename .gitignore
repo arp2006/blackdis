@@ -1,3 +1,5 @@
 test.*
 
 blackdis.aof
+
+blackdis.aof.tmp
