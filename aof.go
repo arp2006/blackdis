@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -43,8 +44,9 @@ func (a *AOF) Load(store *KVStore) error {
 		if err == io.EOF {
 			break
 		}
-		if err != nil {
-			return err
+		if err == io.ErrUnexpectedEOF {
+			log.Print("aof: ignoring incomplete last command")
+			break
 		}
 
 		switch strings.ToUpper(args[0]) {

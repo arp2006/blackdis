@@ -49,9 +49,28 @@ func (s *Server) handleConnection(ctx context.Context, conn net.Conn) {
 	}
 }
 
+func (s *Server) syncAOF(ctx context.Context) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return // Serve does the final sync
+		case <-ticker.C:
+			s.writeMu.Lock()
+			if err := s.aof.file.Sync(); err != nil {
+				log.Print(err)
+			}
+			s.writeMu.Unlock()
+		}
+	}
+}
+
 // Serve accepts connections from ln until ctx is cancelled, waits for active
 // connections to finish (up to 3s), and syncs/closes the AOF file.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) {
+	go s.syncAOF(ctx)
 	stop := context.AfterFunc(ctx, func() {
 		ln.Close()
 	})
