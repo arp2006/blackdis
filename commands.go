@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -114,6 +115,14 @@ func (s *Server) handleCommand(w io.Writer, args []string) error {
 			return writeError(w, "failed to clear AOF")
 		}
 		return writeSimpleString(w, "OK")
+	case "INFO":
+		if len(args) != 1 {
+			return writeError(w, "wrong number of arguments for 'info'")
+		}
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		info := fmt.Sprintf("connected_clients: %d\ntotal_commands_processed: %d\nkeys: %d\nstore_memory: %d bytes\nheap_memory: %d bytes\n", s.connected.Load(), s.processed.Load(), s.store.Len(), s.store.UsedMemory(), m.Alloc)
+		return writeBulkString(w, info)
 	default:
 		return writeError(w, "unknown command")
 	}

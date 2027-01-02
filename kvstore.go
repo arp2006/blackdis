@@ -3,6 +3,7 @@ package main
 import (
 	"sync"
 	"time"
+	"unsafe"
 )
 
 type entry struct {
@@ -70,6 +71,22 @@ func (s *KVStore) Del(key string) bool {
 	}
 	delete(s.data, key)
 	return !e.isExpired()
+}
+
+func (s *KVStore) Len() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return len(s.data)
+}
+
+func (s *KVStore) UsedMemory() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	total := 0
+	for k, e := range s.data {
+		total += len(k) + len(e.value) + int(unsafe.Sizeof(k)) + int(unsafe.Sizeof(e))
+	}
+	return total
 }
 
 func (s *KVStore) StartCleaner(interval time.Duration) {

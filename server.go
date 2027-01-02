@@ -7,13 +7,16 @@ import (
 	"log"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 type Server struct {
-	store   *KVStore
-	aof     *AOF
-	writeMu sync.Mutex
+	store     *KVStore
+	aof       *AOF
+	writeMu   sync.Mutex
+	connected atomic.Int64 // clients right now
+	processed atomic.Int64 // commands since startup
 }
 
 func NewServer(store *KVStore, aof *AOF) *Server {
@@ -22,6 +25,8 @@ func NewServer(store *KVStore, aof *AOF) *Server {
 
 // handleConnection reads RESP commands from conn and dispatches them until an error or EOF occurs.
 func (s *Server) handleConnection(ctx context.Context, conn net.Conn) {
+	s.connected.Add(1)
+	defer s.connected.Add(-1)
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() {
 		conn.SetReadDeadline(time.Now()) // wake idle clients
@@ -36,7 +41,7 @@ func (s *Server) handleConnection(ctx context.Context, conn net.Conn) {
 			return
 		}
 		log.Printf("Received: %q", args)
-
+		s.processed.Add(1)
 		if err := s.handleCommand(conn, args); err != nil {
 			log.Print(err)
 			return
