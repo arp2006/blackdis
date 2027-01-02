@@ -4,14 +4,14 @@ A Redis-like server written from scratch in Go using only the standard library. 
 
 ## Current status
 
-Blackdis accepts many clients at once on `127.0.0.1:6379`, parses RESP arrays of bulk strings, and handles `PING` (with an optional message), `ECHO`, `SET` (with optional `EX` expiry), `GET`, `DEL`, `REWRITEAOF`, `CLEARAOF`, and `INFO` commands using an in-memory, thread-safe key-value store with lazy/background expiration, append-only file (`blackdis.aof`) persistence, and graceful shutdown.
+Blackdis accepts many clients at once on `127.0.0.1:6379`, parses RESP arrays of bulk strings, and handles `PING` (with an optional message), `ECHO`, `SET` (with optional `EX` expiry), `GET`, `DEL`, `REWRITEAOF`, `FLUSHALL`, and `INFO` commands using an in-memory, thread-safe key-value store with lazy/background expiration, append-only file (`blackdis.aof`) persistence, and graceful shutdown.
 
 ## Project structure
 
 - `main.go` — TCP listener on `127.0.0.1:6379`, AOF load/rewrite, expiry cleaner, and signal handling
 - `server.go` — `Server` struct, `Serve` graceful shutdown, periodic AOF sync, and per-connection loop
 - `resp.go` — RESP parser and response writers
-- `commands.go` — Command routing (`PING`, `ECHO`, `SET`, `GET`, `DEL`, `REWRITEAOF`, `CLEARAOF`, `INFO`)
+- `commands.go` — Command routing (`PING`, `ECHO`, `SET`, `GET`, `DEL`, `REWRITEAOF`, `FLUSHALL`, `INFO`)
 - `kvstore.go` — Thread-safe in-memory key-value store (`KVStore`) with TTL expiry
 - `aof.go` — Append-only file (`AOF`) persistence, replay, rewrite, and clear
 - `kvstore_test.go`, `commands_test.go`, `resp_test.go`, `aof_test.go`, `server_test.go` — Unit, concurrency, and shutdown tests
@@ -22,7 +22,7 @@ Blackdis accepts many clients at once on `127.0.0.1:6379`, parses RESP arrays of
 - RESP array-of-bulk-strings parser and response writers
 - Core commands: `PING`, `ECHO`, `SET`, `GET`, `DEL`
 - Key expiry via `SET ... EX`, lazy expiration on `GET`/`DEL`, and periodic background cleanup
-- Append-only file (`blackdis.aof`) persistence with startup replay, incomplete trailing entry recovery, 1s `fsync`, `REWRITEAOF`, and `CLEARAOF`
+- Append-only file (`blackdis.aof`) persistence with startup replay, incomplete trailing entry recovery, 1s `fsync`, `REWRITEAOF`, and `FLUSHALL`
 - Graceful shutdown on `SIGINT`/`SIGTERM` (drains active connections and syncs/closes AOF)
 - Runtime metrics via `INFO` (`connected_clients`, `total_commands_processed`, `keys`, `store_memory`, `heap_memory`)
 
