@@ -55,6 +55,7 @@ func TestReadCommandErrors(t *testing.T) {
 		in   string
 	}{
 		{name: "empty input", in: ""},
+		{name: "eof after array header", in: "*1\r\n"},
 		{name: "missing star", in: "PING\r\n"},
 		{name: "zero array length", in: "*0\r\n"},
 		{name: "negative array length", in: "*-1\r\n"},

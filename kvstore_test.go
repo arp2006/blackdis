@@ -65,3 +65,47 @@ func TestKVStoreDeleteExpiredKeys(t *testing.T) {
 		t.Fatalf("expected persistent key (v1, true), got (%q, %v)", v, ok)
 	}
 }
+
+func TestKVStoreLenAndUsedMemory(t *testing.T) {
+	kv := NewKVStore()
+	if got := kv.Len(); got != 0 {
+		t.Fatalf("empty Len() = %d, want 0", got)
+	}
+	if got := kv.UsedMemory(); got != 0 {
+		t.Fatalf("empty UsedMemory() = %d, want 0", got)
+	}
+
+	kv.Set("ab", "cde", time.Time{})
+	if got := kv.Len(); got != 1 {
+		t.Fatalf("Len() = %d, want 1", got)
+	}
+	if got := kv.UsedMemory(); got <= 5 {
+		t.Fatalf("UsedMemory() = %d, expected > 5", got)
+	}
+
+	kv.Del("ab")
+	if got := kv.Len(); got != 0 {
+		t.Fatalf("Len() after Del = %d, want 0", got)
+	}
+	if got := kv.UsedMemory(); got != 0 {
+		t.Fatalf("UsedMemory() after Del = %d, want 0", got)
+	}
+}
+
+func TestKVStoreStartCleaner(t *testing.T) {
+	kv := NewKVStore()
+	kv.StartCleaner(10 * time.Millisecond)
+	kv.Set("temp", "v", time.Now().Add(15*time.Millisecond))
+
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		kv.mu.RLock()
+		_, exists := kv.data["temp"]
+		kv.mu.RUnlock()
+		if !exists {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("expected StartCleaner to remove expired key")
+}

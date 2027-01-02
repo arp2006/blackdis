@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"net"
 	"path/filepath"
 	"testing"
@@ -108,5 +109,107 @@ func TestServeGracefulShutdown(t *testing.T) {
 	}
 	if v, ok := store.Get("k"); !ok || v != "v" {
 		t.Fatalf("reloaded k = (%q, %v), want (\"v\", true)", v, ok)
+	}
+}
+
+func TestHandleConnectionBadCommandAndWriteError(t *testing.T) {
+	t.Run("invalid RESP exits handleConnection", func(t *testing.T) {
+		aof, err := OpenAOF(filepath.Join(t.TempDir(), "test.aof"))
+		if err != nil {
+			t.Fatalf("OpenAOF: %v", err)
+		}
+		defer aof.file.Close()
+
+		srv := NewServer(NewKVStore(), aof)
+		serverConn, clientConn := net.Pipe()
+		defer clientConn.Close()
+
+		done := make(chan struct{})
+		go func() {
+			srv.handleConnection(context.Background(), serverConn)
+			close(done)
+		}()
+
+		if _, err := clientConn.Write([]byte("BAD\r\n")); err != nil {
+			t.Fatalf("Write: %v", err)
+		}
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Fatal("handleConnection did not exit on bad RESP")
+		}
+	})
+
+	t.Run("write failure exits handleConnection", func(t *testing.T) {
+		aof, err := OpenAOF(filepath.Join(t.TempDir(), "test.aof"))
+		if err != nil {
+			t.Fatalf("OpenAOF: %v", err)
+		}
+		defer aof.file.Close()
+
+		srv := NewServer(NewKVStore(), aof)
+		serverConn, clientConn := net.Pipe()
+
+		done := make(chan struct{})
+		go func() {
+			srv.handleConnection(context.Background(), serverConn)
+			close(done)
+		}()
+
+		if _, err := clientConn.Write([]byte("*1\r\n$4\r\nPING\r\n")); err != nil {
+			t.Fatalf("Write: %v", err)
+		}
+		// Close client before reading response so server's write fails.
+		clientConn.Close()
+
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Fatal("handleConnection did not exit on write error")
+		}
+	})
+}
+
+type flakyListener struct {
+	net.Listener
+	errOnce bool
+}
+
+func (l *flakyListener) Accept() (net.Conn, error) {
+	if !l.errOnce {
+		l.errOnce = true
+		return nil, errors.New("temporary accept error")
+	}
+	return l.Listener.Accept()
+}
+
+func TestServeAcceptErrorAndClosedAOFSync(t *testing.T) {
+	aof, err := OpenAOF(filepath.Join(t.TempDir(), "test.aof"))
+	if err != nil {
+		t.Fatalf("OpenAOF: %v", err)
+	}
+	aof.file.Close() // exercise Sync() error path on shutdown
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen: %v", err)
+	}
+	flaky := &flakyListener{Listener: ln}
+
+	srv := NewServer(NewKVStore(), aof)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		srv.Serve(ctx, flaky)
+		close(done)
+	}()
+
+	time.Sleep(20 * time.Millisecond)
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Serve did not exit after cancel")
 	}
 }

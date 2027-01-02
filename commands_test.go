@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -194,6 +196,31 @@ func TestHandleCommandCore(t *testing.T) {
 			args:     []string{"NOPE"},
 			wantResp: "-ERR unknown command\r\n",
 		},
+		{
+			name:     "rewriteaof valid",
+			args:     []string{"REWRITEAOF"},
+			wantResp: "+OK\r\n",
+		},
+		{
+			name:     "rewriteaof wrong arg count",
+			args:     []string{"REWRITEAOF", "extra"},
+			wantResp: "-ERR wrong number of arguments for 'rewriteaof'\r\n",
+		},
+		{
+			name:     "clearaof valid",
+			args:     []string{"CLEARAOF"},
+			wantResp: "+OK\r\n",
+		},
+		{
+			name:     "clearaof wrong arg count",
+			args:     []string{"CLEARAOF", "extra"},
+			wantResp: "-ERR wrong number of arguments for 'clearaof'\r\n",
+		},
+		{
+			name:     "info wrong arg count",
+			args:     []string{"INFO", "extra"},
+			wantResp: "-ERR wrong number of arguments for 'info'\r\n",
+		},
 	}
 
 	for _, tc := range tests {
@@ -210,6 +237,96 @@ func TestHandleCommandCore(t *testing.T) {
 			err = srv.handleCommand(&buf, tc.args)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("handleCommand error = %v, wantErr = %v", err, tc.wantErr)
+			}
+			if got := buf.String(); got != tc.wantResp {
+				t.Fatalf("got %q, want %q", got, tc.wantResp)
+			}
+		})
+	}
+}
+
+func TestHandleCommandInfo(t *testing.T) {
+	aof, err := OpenAOF(filepath.Join(t.TempDir(), "test.aof"))
+	if err != nil {
+		t.Fatalf("OpenAOF: %v", err)
+	}
+	defer aof.file.Close()
+
+	srv := NewServer(NewKVStore(), aof)
+	srv.store.Set("k", "v", time.Time{})
+	srv.connected.Add(2)
+	srv.processed.Add(5)
+
+	var buf bytes.Buffer
+	if err := srv.handleCommand(&buf, []string{"INFO"}); err != nil {
+		t.Fatalf("handleCommand INFO: %v", err)
+	}
+	got := buf.String()
+	for _, want := range []string{
+		"connected_clients: 2",
+		"total_commands_processed: 5",
+		"keys: 1",
+		"store_memory:",
+		"heap_memory:",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("INFO output %q missing %q", got, want)
+		}
+	}
+}
+
+func TestHandleCommandAOFErrors(t *testing.T) {
+	tests := []struct {
+		name     string
+		setup    func(*Server)
+		args     []string
+		wantResp string
+	}{
+		{
+			name:     "SET append failure",
+			args:     []string{"SET", "k", "v"},
+			wantResp: "-ERR failed to append to AOF\r\n",
+		},
+		{
+			name: "DEL append failure",
+			setup: func(s *Server) {
+				s.store.Set("k", "v", time.Time{})
+			},
+			args:     []string{"DEL", "k"},
+			wantResp: "-ERR failed to append to AOF\r\n",
+		},
+		{
+			name: "REWRITEAOF failure",
+			setup: func(s *Server) {
+				if err := os.Mkdir(s.aof.file.Name()+".tmp", 0755); err != nil {
+					panic(err)
+				}
+			},
+			args:     []string{"REWRITEAOF"},
+			wantResp: "-ERR failed to rewrite AOF\r\n",
+		},
+		{
+			name:     "CLEARAOF failure",
+			args:     []string{"CLEARAOF"},
+			wantResp: "-ERR failed to clear AOF\r\n",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			aof, err := OpenAOF(filepath.Join(t.TempDir(), "test.aof"))
+			if err != nil {
+				t.Fatalf("OpenAOF: %v", err)
+			}
+			srv := NewServer(NewKVStore(), aof)
+			if tc.setup != nil {
+				tc.setup(srv)
+			}
+			aof.file.Close()
+
+			var buf bytes.Buffer
+			if err := srv.handleCommand(&buf, tc.args); err != nil {
+				t.Fatalf("handleCommand returned error: %v", err)
 			}
 			if got := buf.String(); got != tc.wantResp {
 				t.Fatalf("got %q, want %q", got, tc.wantResp)
