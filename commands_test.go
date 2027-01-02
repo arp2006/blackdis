@@ -207,14 +207,17 @@ func TestHandleCommandCore(t *testing.T) {
 			wantResp: "-ERR wrong number of arguments for 'rewriteaof'\r\n",
 		},
 		{
-			name:     "clearaof valid",
-			args:     []string{"CLEARAOF"},
+			name: "flushall valid",
+			setup: func(s *Server) {
+				s.store.Set("k", "v", time.Time{})
+			},
+			args:     []string{"FLUSHALL"},
 			wantResp: "+OK\r\n",
 		},
 		{
-			name:     "clearaof wrong arg count",
-			args:     []string{"CLEARAOF", "extra"},
-			wantResp: "-ERR wrong number of arguments for 'clearaof'\r\n",
+			name:     "flushall wrong arg count",
+			args:     []string{"FLUSHALL", "extra"},
+			wantResp: "-ERR wrong number of arguments for 'flushall'\r\n",
 		},
 		{
 			name:     "info wrong arg count",
@@ -306,8 +309,8 @@ func TestHandleCommandAOFErrors(t *testing.T) {
 			wantResp: "-ERR failed to rewrite AOF\r\n",
 		},
 		{
-			name:     "CLEARAOF failure",
-			args:     []string{"CLEARAOF"},
+			name:     "FLUSHALL failure",
+			args:     []string{"FLUSHALL"},
 			wantResp: "-ERR failed to clear AOF\r\n",
 		},
 	}
@@ -332,5 +335,37 @@ func TestHandleCommandAOFErrors(t *testing.T) {
 				t.Fatalf("got %q, want %q", got, tc.wantResp)
 			}
 		})
+	}
+}
+
+func TestHandleCommandFlushAllClearsStoreAndAOF(t *testing.T) {
+	aof, err := OpenAOF(filepath.Join(t.TempDir(), "test.aof"))
+	if err != nil {
+		t.Fatalf("OpenAOF: %v", err)
+	}
+	defer aof.file.Close()
+
+	srv := NewServer(NewKVStore(), aof)
+	var buf bytes.Buffer
+	if err := srv.handleCommand(&buf, []string{"SET", "k", "v"}); err != nil {
+		t.Fatalf("SET: %v", err)
+	}
+	buf.Reset()
+
+	if err := srv.handleCommand(&buf, []string{"FLUSHALL"}); err != nil {
+		t.Fatalf("FLUSHALL: %v", err)
+	}
+	if buf.String() != "+OK\r\n" {
+		t.Fatalf("got %q, want +OK\\r\\n", buf.String())
+	}
+	if srv.store.Len() != 0 {
+		t.Fatalf("store.Len() = %d, want 0", srv.store.Len())
+	}
+	reloaded := NewKVStore()
+	if err := aof.Load(reloaded); err != nil {
+		t.Fatalf("aof.Load: %v", err)
+	}
+	if reloaded.Len() != 0 {
+		t.Fatalf("reloaded.Len() = %d, want 0", reloaded.Len())
 	}
 }

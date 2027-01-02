@@ -109,3 +109,21 @@ func TestKVStoreStartCleaner(t *testing.T) {
 	}
 	t.Fatal("expected StartCleaner to remove expired key")
 }
+
+func TestKVStoreClear(t *testing.T) {
+	kv := NewKVStore()
+	kv.Set("a", "1", time.Time{})
+	kv.Set("b", "2", time.Now().Add(time.Minute))
+
+	kv.Clear()
+
+	if kv.Len() != 0 {
+		t.Fatalf("Len() after Clear = %d, want 0", kv.Len())
+	}
+	if _, ok := kv.Get("a"); ok {
+		t.Fatal("expected key 'a' to be removed after Clear")
+	}
+	if _, ok := kv.Get("b"); ok {
+		t.Fatal("expected key 'b' to be removed after Clear")
+	}
+}

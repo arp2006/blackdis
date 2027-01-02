@@ -73,6 +73,12 @@ func (s *KVStore) Del(key string) bool {
 	return !e.isExpired()
 }
 
+func (s *KVStore) Clear() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.data)
+}
+
 func (s *KVStore) Len() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

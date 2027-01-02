@@ -103,11 +103,12 @@ func (s *Server) handleCommand(w io.Writer, args []string) error {
 			return writeError(w, "failed to rewrite AOF")
 		}
 		return writeSimpleString(w, "OK")
-	case "CLEARAOF":
+	case "FLUSHALL":
 		if len(args) != 1 {
-			return writeError(w, "wrong number of arguments for 'clearaof'")
+			return writeError(w, "wrong number of arguments for 'flushall'")
 		}
 		s.writeMu.Lock()
+		s.store.Clear()
 		err := s.aof.Clear()
 		s.writeMu.Unlock()
 		if err != nil {
