@@ -4,37 +4,36 @@ A Redis-like server written from scratch in Go using only the standard library. 
 
 ## Current status
 
-Blackdis accepts many clients at once on `127.0.0.1:6379`, parses RESP arrays of bulk strings, and handles `PING` (with an optional message), `ECHO`, `SET` (with optional `EX` expiry), `GET`, and `DEL` commands using an in-memory, thread-safe key-value store with lazy/background expiration and append-only file (`blackdis.aof`) persistence.
+Blackdis accepts many clients at once on `127.0.0.1:6379`, parses RESP arrays of bulk strings, and handles `PING` (with an optional message), `ECHO`, `SET` (with optional `EX` expiry), `GET`, `DEL`, `REWRITEAOF`, `CLEARAOF`, and `INFO` commands using an in-memory, thread-safe key-value store with lazy/background expiration, append-only file (`blackdis.aof`) persistence, and graceful shutdown.
 
 ## Project structure
 
-- `main.go` — TCP listener on `127.0.0.1:6379`, AOF load, expiry cleaner, and accept loop
-- `server.go` — `Server` struct and per-connection read/dispatch loop
+- `main.go` — TCP listener on `127.0.0.1:6379`, AOF load/rewrite, expiry cleaner, and signal handling
+- `server.go` — `Server` struct, `Serve` graceful shutdown, periodic AOF sync, and per-connection loop
 - `resp.go` — RESP parser and response writers
-- `commands.go` — Command routing (`PING`, `ECHO`, `SET`, `GET`, `DEL`)
+- `commands.go` — Command routing (`PING`, `ECHO`, `SET`, `GET`, `DEL`, `REWRITEAOF`, `CLEARAOF`, `INFO`)
 - `kvstore.go` — Thread-safe in-memory key-value store (`KVStore`) with TTL expiry
-- `aof.go` — Append-only file (`AOF`) persistence and replay
-- `kvstore_test.go`, `commands_test.go`, `resp_test.go`, `aof_test.go` — Unit and concurrency tests
+- `aof.go` — Append-only file (`AOF`) persistence, replay, rewrite, and clear
+- `kvstore_test.go`, `commands_test.go`, `resp_test.go`, `aof_test.go`, `server_test.go` — Unit, concurrency, and shutdown tests
 
-## Roadmap
+## Features
 
-- [x] TCP server that replies `PONG` (2026-12-25)
-- [x] Concurrent clients, with one goroutine each (2026-12-25)
-- [x] Multiple requests over the same connection (2026-12-25)
-- [x] RESP parser and `ECHO` (2026-12-27)
-- [x] `SET`, `GET` and `DEL` (2026-12-28)
-- [x] Key expiry (2026-12-29)
-- [x] Append-only file persistence (2026-12-29)
-- [ ] Snapshotting
+- Concurrent TCP server on `127.0.0.1:6379` (one goroutine per client, multiple requests per connection)
+- RESP array-of-bulk-strings parser and response writers
+- Core commands: `PING`, `ECHO`, `SET`, `GET`, `DEL`
+- Key expiry via `SET ... EX`, lazy expiration on `GET`/`DEL`, and periodic background cleanup
+- Append-only file (`blackdis.aof`) persistence with startup replay, incomplete trailing entry recovery, 1s `fsync`, `REWRITEAOF`, and `CLEARAOF`
+- Graceful shutdown on `SIGINT`/`SIGTERM` (drains active connections and syncs/closes AOF)
+- Runtime metrics via `INFO` (`connected_clients`, `total_commands_processed`, `keys`, `store_memory`, `heap_memory`)
 
 ## Future improvements
 
 | Area | Current state |
 | --- | --- |
 | Resource limits | Word count and bulk length are capped; line length, memory, connection count, and idle timeouts aren't. |
-| Durability | Startup AOF rewrite is implemented; no `fsync` policy, background AOF compaction, snapshotting, or half-written trailing entry handling yet. |
+| Durability | No configurable `fsync` policy (currently fixed at 1s), automatic background AOF compaction, or RDB snapshotting yet. |
 | Security | Listens on `127.0.0.1` only; no authentication (`AUTH`) or TLS. |
-| Operations | No graceful shutdown, metrics, or replication. |
+| Operations | No replication yet. |
 
 ## Setup
 
